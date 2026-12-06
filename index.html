@@ -1,7 +1,8 @@
 <!doctype html><html>
   <head><meta charset=utf8>
     <meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
-    <style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+    <style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+</style>
 
     <meta name="google-site-verification" content="fKrBuff_rTne9gJJHi83a1yGWmYiQ3_LFzbGBx9xjL0" />
   <!-- ============================================================
@@ -155,6 +156,9 @@ body{
 .btn:hover{background:rgba(143,230,240,.24)}
 .btn:active{transform:translateY(1px)}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important}}
+/* 公開キット：クレジット＋プライバシー注記フッター（カード表示中だけ出す） */
+#kitFooter{position:absolute;left:calc(var(--u)*10);bottom:calc(var(--u)*9);width:calc(100% - var(--u)*86);text-align:center;font-size:.72em;line-height:1.55;color:var(--text-dim);text-shadow:0 1px 8px rgba(0,0,0,.85);pointer-events:none;opacity:0;transition:opacity .4s;z-index:3}
+#ui:has(#card:not([hidden])) #kitFooter{opacity:1}
 </style>
 
 <div id="frame">
@@ -172,6 +176,7 @@ body{
       <button id="snd" type="button" aria-pressed="true">音 入</button>
       <button id="gear" type="button" aria-label="設定を開く">⚙ 設定</button>
       <section id="card" hidden></section>
+      <footer id="kitFooter">© 2026 相田樹<br>このゲームはブラウザの中だけで動作します。名前の登録はなく、結果が外部に送信されることはありません。</footer>
     </div>
   </div>
 </div>
@@ -586,24 +591,62 @@ function renderBG(){
     g.fillStyle=treeC;
     g.beginPath();g.moveTo(-30,-60);g.lineTo(10,-60);g.quadraticCurveTo(16,y0-50,14,y0-14);g.quadraticCurveTo(2,y0+30,-30,y0+44);g.closePath();g.fill();
     g.strokeStyle=rim;g.lineWidth=1.6;g.beginPath();g.moveTo(10,-60);g.quadraticCurveTo(16,y0-50,14,y0-14);g.stroke();
-    /* tapering limb */
-    const wb=11,wt=2.5;
-    g.fillStyle=treeC;g.beginPath();
-    g.moveTo(x0+nx*wb,y0+ny*wb);g.lineTo(x1+nx*wt,y1+ny*wt);g.lineTo(x1-nx*wt,y1-ny*wt);g.lineTo(x0-nx*wb,y0-ny*wb);g.closePath();g.fill();
-    g.strokeStyle=rim;g.lineWidth=1.2;g.beginPath();g.moveTo(x0-nx*wb,y0-ny*wb);g.lineTo(x1-nx*wt,y1-ny*wt);g.stroke();
-    /* side twigs with leaves */
-    const twig=(u,ang,tl)=>{
-      const px=x0+dx*u,py=y0+dy*u,a0=Math.atan2(dy,dx)+ang,ex=px+Math.cos(a0)*tl,ey=py+Math.sin(a0)*tl;
-      g.strokeStyle=treeC;g.lineWidth=3;g.lineCap='round';g.beginPath();g.moveTo(px,py);g.lineTo(ex,ey);g.stroke();
-      return [ex,ey];
+    /* main limb: a gently arched curve, not a straight diagonal bar.
+       The curve stays close to the original collision capsule, so the
+       branch still pops the bubble at (almost) the same place. */
+    /* control point is shifted along the upward normal (-nx,-ny) */
+    const ccx=(x0+x1)/2-nx*22, ccy=(y0+y1)/2-ny*22;
+    const bpt=u=>{
+      const v=1-u;
+      return [v*v*x0+2*v*u*ccx+u*u*x1, v*v*y0+2*v*u*ccy+u*u*y1];
     };
-    const tips=[[x1,y1],twig(0.45,-0.7,26),twig(0.62,0.8,30),twig(0.8,-0.55,24),twig(0.88,0.6,20)];
+    const btan=u=>{
+      const tx=2*(1-u)*(ccx-x0)+2*u*(x1-ccx), ty=2*(1-u)*(ccy-y0)+2*u*(y1-ccy);
+      const l=Math.hypot(tx,ty)||1; return [tx/l,ty/l];
+    };
+    const wb=11,wt=2.5,steps=14,topPts=[],botPts=[];
+    for(let s=0;s<=steps;s++){
+      const u=s/steps,[px,py]=bpt(u),[tx,ty]=btan(u);
+      const ux=ty,uy=-tx, hw=wb*(1-u)+wt*u;
+      topPts.push([px+ux*hw,py+uy*hw]); botPts.push([px-ux*hw,py-uy*hw]);
+    }
+    g.fillStyle=treeC;g.beginPath();
+    topPts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));
+    botPts.reverse().forEach(p=>g.lineTo(p[0],p[1]));
+    g.closePath();g.fill();
+    g.strokeStyle=rim;g.lineWidth=1.2;g.beginPath();
+    topPts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke();
+    /* forking branches: every branch and twig reaches UP and out.
+       Nothing hangs below the main limb any more. */
+    const tips=[[x1,y1]];
+    const branch=(u,drop,blen,bwid)=>{
+      const [px,py]=bpt(u),[tx,ty]=btan(u);
+      const a0=Math.atan2(ty,tx)-drop;
+      const mx=px+Math.cos(a0)*blen*0.55, my=py+Math.sin(a0)*blen*0.55-3;
+      const ex=px+Math.cos(a0)*blen, ey=py+Math.sin(a0)*blen;
+      g.strokeStyle=treeC;g.lineCap='round';
+      g.lineWidth=bwid;g.beginPath();g.moveTo(px,py);g.lineTo(mx,my);g.stroke();
+      g.lineWidth=Math.max(1.2,bwid*0.55);g.beginPath();g.moveTo(mx,my);g.lineTo(ex,ey);g.stroke();
+      /* each branch forks into two thinner twigs, still upward */
+      [-0.38,0.18].forEach((da,fi)=>{
+        const a1=a0+da, tl=blen*(fi?0.34:0.42);
+        const fx=ex+Math.cos(a1)*tl, fy=ey+Math.sin(a1)*tl;
+        g.lineWidth=1.2;g.beginPath();g.moveTo(ex,ey);g.lineTo(fx,fy);g.stroke();
+        tips.push([fx,fy]);
+      });
+      tips.push([ex,ey]);
+    };
+    branch(0.34,0.85,34,3.4);
+    branch(0.55,0.65,40,3);
+    branch(0.76,0.8,32,2.4);
+    /* leaf clusters sit on the twig tips, denser on top, like a real crown */
     tips.forEach((p,i)=>{
-      const n=i===0?9:6,rad=i===0?20:13;
+      const mainTip=i===0, n=mainTip?10:7, rx=mainTip?19:14, ry=mainTip?12:9;
       for(let k=0;k<n;k++){
-        const a1=tr()*6.283,d=tr()*rad;
-        g.fillStyle=k%3===0?'rgba(20,10,22,.92)':leafCols[(tr()*leafCols.length)|0];
-        g.beginPath();g.ellipse(p[0]+Math.cos(a1)*d,p[1]+Math.sin(a1)*d,4+tr()*3.5,2.6+tr()*2,tr()*3,0,6.283);g.fill();
+        const a1=tr()*6.283,d=Math.sqrt(tr());
+        const lx=p[0]+Math.cos(a1)*d*rx, ly=p[1]+Math.sin(a1)*d*ry-3;
+        g.fillStyle=k%4===0?'rgba(20,10,22,.92)':leafCols[(tr()*leafCols.length)|0];
+        g.beginPath();g.ellipse(lx,ly,3.6+tr()*3.6,2.4+tr()*2.2,tr()*3,0,6.283);g.fill();
       }
     });
   });
@@ -651,21 +694,71 @@ function drawParts(){
 /* ---------- dynamic drawing ---------- */
 function drawFire(f){
   const x=f.x,y=GROUND;
-  const g=ctx.createRadialGradient(x,y-10,2,x,y-10,80);g.addColorStop(0,'rgba(255,170,80,.45)');g.addColorStop(1,'rgba(255,170,80,0)');
-  ctx.fillStyle=g;ctx.fillRect(x-80,y-90,160,100);
-  ctx.lineWidth=1.2;ctx.strokeStyle='rgba(255,214,160,.13)';
+  /* smooth, non-repeating flicker (sum of sines, different speeds) */
+  const flick=0.86+0.09*Math.sin(T*11.3)+0.05*Math.sin(T*23.7+1.3)+0.04*Math.sin(T*5.1+4.0);
+  const lean=windNow*0.12;
+  /* warm glow on the ground, breathing with the flicker */
+  const g=ctx.createRadialGradient(x,y-8,2,x,y-8,84);
+  g.addColorStop(0,'rgba(255,170,80,'+(0.40*flick).toFixed(3)+')');g.addColorStop(1,'rgba(255,170,80,0)');
+  ctx.fillStyle=g;ctx.fillRect(x-84,y-92,168,102);
+  /* rising warm air, kept faint */
+  ctx.lineWidth=1.2;ctx.strokeStyle='rgba(255,214,160,.10)';
   for(let i=-2;i<=2;i++){
     ctx.beginPath();
-    for(let k=0;k<=24;k++){const hh=k/24,yy=y-12-hh*f.h*0.78,xx=x+i*f.w*0.3+Math.sin(T*2.2+k*0.5+i*1.7)*(3+hh*5);if(k)ctx.lineTo(xx,yy);else ctx.moveTo(xx,yy);}
+    for(let k=0;k<=24;k++){const hh=k/24,yy=y-12-hh*f.h*0.78,xx=x+i*f.w*0.3+Math.sin(T*2.2+k*0.5+i*1.7)*(3+hh*5)+lean*hh*8;if(k)ctx.lineTo(xx,yy);else ctx.moveTo(xx,yy);}
     ctx.stroke();
   }
-  ctx.strokeStyle='#1a0f10';ctx.lineWidth=5;ctx.lineCap='round';
-  ctx.beginPath();ctx.moveTo(x-14,y-2);ctx.lineTo(x+12,y-9);ctx.moveTo(x+14,y-2);ctx.lineTo(x-12,y-9);ctx.stroke();
-  for(let i=0;i<4;i++){
-    const fl=Math.sin(T*9+i*2.1)*0.5+0.5,h=16+fl*10+(i===1||i===2?8:0),ox=(i-1.5)*6;
-    ctx.fillStyle=i%2?'#ffb347':'#ff7a3d';ctx.beginPath();ctx.ellipse(x+ox,y-10-h*0.4,4.5-Math.abs(i-1.5),h*0.6,0,0,6.283);ctx.fill();
+  /* logs: two crossed pieces with a lit top edge and visible ends */
+  ctx.lineCap='round';
+  ctx.strokeStyle='#140b0c';ctx.lineWidth=6.5;
+  ctx.beginPath();ctx.moveTo(x-15,y-1);ctx.lineTo(x+13,y-9);ctx.moveTo(x+15,y-1);ctx.lineTo(x-13,y-9);ctx.stroke();
+  ctx.strokeStyle='rgba(255,150,80,.35)';ctx.lineWidth=1.6;
+  ctx.beginPath();ctx.moveTo(x-13,y-3.5);ctx.lineTo(x+10,y-10.5);ctx.moveTo(x+13,y-3.5);ctx.lineTo(x-10,y-10.5);ctx.stroke();
+  ctx.fillStyle='#3a241c';
+  ctx.beginPath();ctx.ellipse(x-15,y-1,2.6,3.1,0.5,0,6.283);ctx.ellipse(x+15,y-1,2.6,3.1,-0.5,0,6.283);ctx.fill();
+  /* glowing coals between the logs: uneven sizes, each pulsing on its own phase */
+  const fr=mulberry32(41);
+  for(let i=0;i<7;i++){
+    const cxp=x-11+i*3.7+(fr()-0.5)*2, pulse=0.55+0.45*Math.sin(T*(2.4+fr()*2)+i*1.9);
+    ctx.fillStyle='rgba(255,'+Math.round(90+70*pulse)+',40,'+(0.35+0.45*pulse).toFixed(2)+')';
+    ctx.beginPath();ctx.ellipse(cxp,y-4-(i%2)*1.6,1.6+fr()*1.6,1.1+fr(),0,0,6.283);ctx.fill();
   }
-  ctx.fillStyle='#ffe29a';ctx.beginPath();ctx.ellipse(x,y-10,4,7+Math.sin(T*11)*1.5,0,0,6.283);ctx.fill();
+  /* flame tongues: layered teardrops with wavy sides, never the same twice.
+     Each tongue is narrow at the base, widest low, and bends at the tip. */
+  const tongue=(ox,h,w,col,ph)=>{
+    const sway=Math.sin(T*6.3+ph)*1.6+Math.sin(T*13.7+ph*2.1)*0.8;
+    const tipX=x+ox+sway+lean*h*0.22, tipY=y-12-h;
+    const bx=x+ox, by=y-11;
+    ctx.fillStyle=col;ctx.beginPath();
+    ctx.moveTo(bx-w,by);
+    ctx.bezierCurveTo(bx-w*0.95,by-h*0.38,bx-w*0.34+sway*0.3,by-h*0.62,tipX,tipY);
+    ctx.bezierCurveTo(bx+w*0.42+sway*0.3,by-h*0.60,bx+w*0.9,by-h*0.34,bx+w,by);
+    ctx.quadraticCurveTo(bx,by+2.6,bx-w,by);
+    ctx.fill();
+  };
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  /* outer flames: deep orange-red, tallest, most transparent */
+  tongue(-7,30*flick,7.5,'rgba(214,69,26,.50)',0.7);
+  tongue(6,34*flick,8,'rgba(226,84,28,.46)',2.4);
+  tongue(0,40*flick,9,'rgba(240,106,32,.48)',4.1);
+  /* middle flames: orange */
+  tongue(-4,25*flick,5.6,'rgba(255,138,42,.62)',1.5);
+  tongue(4,27*flick,5.8,'rgba(255,150,48,.60)',3.6);
+  tongue(0,31*flick,6.4,'rgba(255,164,60,.62)',5.5);
+  /* inner flames: yellow, shorter and brighter */
+  tongue(-2,18*flick,3.8,'rgba(255,205,92,.78)',2.9);
+  tongue(2.5,20*flick,3.9,'rgba(255,216,110,.76)',0.2);
+  /* core: pale, smallest, fastest flicker */
+  tongue(0,12*(0.9+0.16*Math.sin(T*17.3)),2.5,'rgba(255,240,190,.90)',1.1);
+  ctx.restore();
+  /* a few detached flame licks that break off above the main body */
+  const lickA=0.24+0.2*Math.sin(T*3.9+2.0);
+  if(lickA>0.05){
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    tongue(-1,52*flick,2.2,'rgba(255,150,60,'+lickA.toFixed(2)+')',6.4);
+    ctx.restore();
+  }
 }
 function drawLaundry(l){
   ctx.strokeStyle='rgba(200,205,240,.6)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(l.x1,l.y);ctx.lineTo(l.x2,l.y);ctx.stroke();
@@ -721,15 +814,82 @@ function drawBird(c){
 function drawKid(){
   const x=KIDX,gy=GROUND;
   ctx.save();
-  ctx.fillStyle='#070b1e';ctx.fillRect(x-7,gy-18,5,18);ctx.fillRect(x+2,gy-18,5,18);
-  ctx.fillStyle='#16204c';rr(ctx,x-10,gy-43,20,27,8);
-  ctx.fillStyle='#ffb86b';rr(ctx,x-9,gy-46,18,6,3);
-  ctx.fillStyle='#1f2b5e';ctx.beginPath();ctx.arc(x,gy-54,8,0,6.283);ctx.fill();
-  ctx.lineCap='round';ctx.strokeStyle='#16204c';ctx.lineWidth=5;
-  ctx.beginPath();ctx.moveTo(x+6,gy-37);ctx.lineTo(x+16,gy-40);ctx.stroke();
+  /* cast shadow on the ground: the fire is to the right, so the
+     shadow stretches away to the left and breathes with the flicker */
+  const shF=0.9+0.07*Math.sin(T*11.3)+0.03*Math.sin(T*23.7+1.3);
+  ctx.fillStyle='rgba(2,3,10,.32)';
+  ctx.beginPath();ctx.ellipse(x-9,gy+2.5,27*shF,3.2,0,0,6.283);ctx.fill();
+  ctx.fillStyle='rgba(2,3,10,.20)';
+  ctx.beginPath();ctx.ellipse(x-2,gy+2,15,2.4,0,0,6.283);ctx.fill();
+  /* the whole figure sways very slightly around the feet, like breathing */
+  ctx.translate(x,gy);ctx.rotate(Math.sin(T*1.3)*0.009+0.004);
+  /* local coords from here: origin at the feet, up is negative y */
+  ctx.lineCap='round';ctx.lineJoin='round';
+  /* far leg (behind, darker) with a bent knee, and its shoe */
+  ctx.strokeStyle='#05081a';ctx.lineWidth=5.4;
+  ctx.beginPath();ctx.moveTo(-2,-27);ctx.quadraticCurveTo(-7,-16,-6,-3.5);ctx.stroke();
+  ctx.fillStyle='#03040c';ctx.beginPath();ctx.ellipse(-4.4,-1.6,5.2,2.1,0,0,6.283);ctx.fill();
+  /* near leg: hip -> knee (slightly forward) -> ankle */
+  ctx.strokeStyle='#0a1029';ctx.lineWidth=5.6;
+  ctx.beginPath();ctx.moveTo(2,-27);ctx.quadraticCurveTo(5.5,-15,3,-3.5);ctx.stroke();
+  ctx.fillStyle='#04050e';ctx.beginPath();ctx.ellipse(5,-1.6,5.6,2.1,0,0,6.283);ctx.fill();
+  /* far arm, hanging behind the torso */
+  ctx.strokeStyle='#0d1533';ctx.lineWidth=4;
+  ctx.beginPath();ctx.moveTo(-2,-43);ctx.quadraticCurveTo(-4,-35,-1,-28.5);ctx.stroke();
+  /* torso: one curved silhouette, leaning a little toward the wand */
+  ctx.fillStyle='#16204c';ctx.beginPath();
+  ctx.moveTo(-6.5,-25.5);
+  ctx.quadraticCurveTo(-8,-36,-4.5,-45.5);   /* back, up to the shoulder */
+  ctx.quadraticCurveTo(-2,-48.5,1.5,-48);    /* neck line */
+  ctx.quadraticCurveTo(6,-47,7,-43);         /* chest */
+  ctx.quadraticCurveTo(8,-34,6.5,-25.5);     /* front, down to the waist */
+  ctx.quadraticCurveTo(0,-23.8,-6.5,-25.5);
+  ctx.fill();
+  /* warm rim light from the fire along the front of the torso */
+  ctx.strokeStyle='rgba(255,150,80,.40)';ctx.lineWidth=1.3;
+  ctx.beginPath();ctx.moveTo(7,-43);ctx.quadraticCurveTo(8,-34,6.5,-25.8);ctx.stroke();
+  /* head in profile, facing right: forehead, a small nose, chin, jaw */
+  ctx.fillStyle='#1f2b5e';ctx.beginPath();
+  ctx.moveTo(-1,-47);                        /* front of the neck */
+  ctx.quadraticCurveTo(4.5,-47.5,5.5,-50);   /* jaw up to the chin */
+  ctx.quadraticCurveTo(8,-50.5,7.6,-52);     /* mouth */
+  ctx.lineTo(10.6,-53.4);                    /* nose tip */
+  ctx.quadraticCurveTo(7.8,-54.6,7.4,-56.5); /* up to the forehead */
+  ctx.quadraticCurveTo(6.5,-62.5,0,-63.2);   /* crown */
+  ctx.quadraticCurveTo(-6.5,-63,-6.8,-56.5); /* back of the head */
+  ctx.quadraticCurveTo(-6.6,-50.5,-4,-47.3); /* down to the back of the neck */
+  ctx.closePath();ctx.fill();
+  /* hair: a cap over the crown and back, with one small tuft */
+  ctx.fillStyle='#0b1128';ctx.beginPath();
+  ctx.moveTo(7.4,-56.5);
+  ctx.quadraticCurveTo(6.5,-62.5,0,-63.2);
+  ctx.quadraticCurveTo(-6.5,-63,-6.8,-56.5);
+  ctx.quadraticCurveTo(-4,-58.8,-1,-59.6);
+  ctx.quadraticCurveTo(2,-60.4,4.5,-58.6);
+  ctx.quadraticCurveTo(6,-57.8,7.4,-56.5);
+  ctx.fill();
+  ctx.strokeStyle='#0b1128';ctx.lineWidth=1.6;
+  ctx.beginPath();ctx.moveTo(5.5,-61.5);ctx.quadraticCurveTo(8,-63,9.5,-62.2);ctx.stroke();
+  /* firelight tracing the face profile */
+  ctx.strokeStyle='rgba(255,170,100,.55)';ctx.lineWidth=1.1;
+  ctx.beginPath();ctx.moveTo(7.4,-56.3);ctx.lineTo(10.4,-53.5);ctx.quadraticCurveTo(7.9,-50.7,5.7,-50.1);ctx.stroke();
+  /* scarf at the neck, its tail fluttering behind */
+  const flut=Math.sin(T*3.1)*1.1;
+  ctx.fillStyle='#ffb86b';ctx.beginPath();
+  ctx.moveTo(-4.5,-48.5);ctx.lineTo(6,-48.8);ctx.lineTo(6.8,-45.6);ctx.lineTo(-3.8,-45.4);ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(-4.2,-48);ctx.quadraticCurveTo(-9,-47+flut,-11.5,-44.5+flut);ctx.quadraticCurveTo(-8,-45,-4.5,-45.3);ctx.closePath();ctx.fill();
+  /* near arm: shoulder -> elbow (down) -> hand rising to grip the wand */
+  ctx.strokeStyle='#16204c';ctx.lineWidth=4.6;
+  ctx.beginPath();ctx.moveTo(4.5,-43);ctx.quadraticCurveTo(10,-37,11,-34.5);ctx.stroke();
+  ctx.strokeStyle='#2a3768';ctx.lineWidth=4.1;
+  ctx.beginPath();ctx.moveTo(11,-34.5);ctx.quadraticCurveTo(13.5,-37,16,-40);ctx.stroke();
+  ctx.fillStyle='rgba(255,170,100,.5)';ctx.beginPath();ctx.arc(16,-40,2.1,0,6.283);ctx.fill();
+  /* the wand: a tapered stick from the hand to the ring at WAND */
   ctx.strokeStyle='#cfd6ff';ctx.lineWidth=1.6;
-  ctx.beginPath();ctx.moveTo(x+16,gy-40);ctx.lineTo(WAND.x-6,WAND.y+5);ctx.stroke();
-  ctx.beginPath();ctx.arc(WAND.x,WAND.y,7,0,6.283);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(16,-40);ctx.lineTo(WAND.x-x-6,WAND.y-gy+5);ctx.stroke();
+  ctx.beginPath();ctx.arc(WAND.x-x,WAND.y-gy,7,0,6.283);ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.45)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.arc(WAND.x-x,WAND.y-gy,7,Math.PI*1.05,Math.PI*1.45);ctx.stroke();
   ctx.restore();
 }
 const hasConic=typeof ctx.createConicGradient==='function';
@@ -918,7 +1078,8 @@ function showResult(){
     showCard('<p class="kicker">レベル '+level+' クリア</p><h2>'+line+'</h2>'+
       '<dl class="tally"><div><dt>'+(p.chim?'煙突にタッチ':'屋根にタッチ')+'</dt><dd>+'+p.roofPts+'</dd></div><div><dt>直径 '+p.cm+' cm</dt><dd>+'+p.sizePts+'</dd></div><div><dt>のこりの息</dt><dd>+'+p.breathPts+'</dd></div></dl>'+
       '<p class="total"><span>合計</span><b>'+score+'</b></p>'+(p.bonus?'<p class="bonus">シャボン液が1つ増えた</p>':'')+
-      '<button class="btn" type="button" data-act="next">次の屋根へ</button>');
+      '<button class="btn" type="button" data-act="next">次の屋根へ</button>'+
+      '<button class="btn bgm-btn" type="button" data-act="copy">📋 結果をコピーする</button>');
   }else if(cups>0){
     showCard('<p class="kicker">シャボン液 のこり '+cups+'</p><h2>'+(LOSE_LINES[p.cause]||'ぱちん。')+'</h2>'+
       '<p class="detail">飛んだ時間 '+p.age.toFixed(1)+' 秒 ・ 直径 '+p.cm+' cm</p>'+
@@ -927,7 +1088,8 @@ function showResult(){
     const nb=score>prevBest;
     showCard('<p class="kicker">シャボン液がなくなった</p><h2>今日はここまで。</h2>'+
       '<dl class="tally"><div><dt>とどいた屋根</dt><dd>'+(level-1)+'</dd></div><div><dt>点</dt><dd>'+score+'</dd></div><div><dt>ベスト</dt><dd>'+best+'</dd></div></dl>'+(nb?'<p class="bonus">ベスト更新</p>':'')+
-      '<button class="btn" type="button" data-act="restart">最初から</button>');
+      '<button class="btn" type="button" data-act="restart">最初から</button>'+
+      '<button class="btn bgm-btn" type="button" data-act="copy">📋 結果をコピーする</button>');
   }
 }
 let settingsOpen=false,settingsReturn=null;
@@ -940,8 +1102,24 @@ function showSettings(){
     '<button class="btn bgm-btn" type="button" data-act="sound" aria-pressed="'+snd+'">'+(snd?'音（効果音） 入':'音（効果音） 切')+'</button>'+
     '<button class="btn" type="button" data-act="close-settings">とじる</button>');
 }
+function copyResult(btn){
+  const p=pending||{};
+  const lines=['『屋根までシャボン玉』（BGM付き版）'];
+  if(p.win){lines.push('レベル '+level+' クリア！ 合計 '+score+' 点');}
+  else{lines.push('とどいた屋根 '+(level-1)+' つ ・ '+score+' 点（ベスト '+best+'）');}
+  lines.push('https://itsukiaida.github.io/shabon-game-bgm/');
+  const text=lines.join('\n');
+  const done=()=>{if(btn){const o=btn.textContent;btn.textContent='コピーしました';setTimeout(()=>{btn.textContent=o;},1600);}};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done).catch(()=>{fallbackCopy(text);done();});}
+  else{fallbackCopy(text);done();}
+}
+function fallbackCopy(text){
+  const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(e){}document.body.removeChild(ta);
+}
 function act(a){
-  if(a==='start'||a==='restart'){settingsOpen=false;score=0;cups=3;prevBest=best;startLevel(1);}
+  if(a==='copy'){const b=card.querySelector('button[data-act="copy"]');copyResult(b);}
+  else if(a==='start'||a==='restart'){settingsOpen=false;score=0;cups=3;prevBest=best;startLevel(1);}
   else if(a==='next'){settingsOpen=false;startLevel(level+1);}
   else if(a==='retry'){settingsOpen=false;startLevel(level);}
   else if(a==='bgm'){bgmOn=!bgmOn;try{localStorage.setItem('yane-bgm',bgmOn?'1':'0');}catch(e){}if(settingsOpen)showSettings();else showTitle();}
